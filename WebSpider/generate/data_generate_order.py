@@ -1,0 +1,74 @@
+import random
+import pandas as pd
+from datetime import datetime, timedelta
+from hdfs import InsecureClient
+
+# 设置种子保证可复现
+random.seed(42)
+
+# 生成2000条订单数据
+num_orders = 2000
+orders = []
+
+# 用户ID池（100个用户） U0001 - U0100
+user_ids = [f'U{str(i).zfill(4)}' for i in range(1, 101)]
+# 商品ID池（50个商品）
+product_ids = [f'P{str(i).zfill(4)}' for i in range(1, 51)]
+# 城市列表
+cities = ['北京', '上海', '广州', '深圳', '杭州', '成都', '武汉', '南京', '西安', '重庆']
+
+# 生成2024年1月1日到2024年12月31日的数据
+start_date = datetime(2024, 1, 1)
+end_date = datetime(2024, 12, 31)
+
+for i in range(num_orders):
+    # 随机生成订单ID O000001 - O002000
+    order_id = f'O{str(i + 1).zfill(6)}'
+
+    # 随机选择用户、商品
+    user_id = random.choice(user_ids)
+    product_id = random.choice(product_ids)
+
+    # 金额：10-5000元，保留2位小数
+    amount = round(random.uniform(10, 5000), 2)
+
+    # 随机生成时间（分布在2024年全年）
+    days_diff = (end_date - start_date).days
+    random_days = random.randint(0, days_diff)
+    random_time = start_date + timedelta(days=random_days,
+                                         hours=random.randint(0, 23),
+                                         minutes=random.randint(0, 59))
+    order_time = random_time.strftime('%Y-%m-%d %H:%M:%S')
+
+    # 城市（部分用户有固定城市，增加真实性）
+    city = random.choice(cities)
+
+    orders.append({
+        'order_id': order_id,
+        'user_id': user_id,
+        'product_id': product_id,
+        'amount': amount,
+        'order_time': order_time,
+        'city': city
+    })
+
+# 保存为CSV文件
+df = pd.DataFrame(orders)
+df.to_csv('../spider/data/ods_order_data.csv', index=False, encoding='utf-8',header=True)
+
+print(f"已生成 {len(orders)} 条订单数据")
+print("前5条数据预览：")
+print(df.head())
+print("\n数据统计信息：")
+print(f"总订单数: {len(df)}")
+print(f"用户数: {df['user_id'].nunique()}")
+print(f"商品数: {df['product_id'].nunique()}")
+print(f"金额范围: {df['amount'].min():.2f} - {df['amount'].max():.2f}")
+print(f"日期范围: {df['order_time'].min()} 到 {df['order_time'].max()}")
+
+
+client = InsecureClient(url='http://192.168.57.253:9870', user='csu')
+if client.status('/data/hive/load/ods_order_data.csv', strict=False) is not None:
+    print('HDFS /data/hive/load/ 目录下已存在文件：ods_order_data.csv')
+    client.delete('/data/hive/load/ods_order_data.csv')
+client.upload('/data/hive/load', '../spider/data/ods_order_data.csv')
